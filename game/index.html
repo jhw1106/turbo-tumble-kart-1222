@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,<svg viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🏎</text></svg>">
+<title>Turbo Tumble Kart — 8 Tracks × 12 Racers × 1,152 Kart Builds × 4 Modes × 3 Difficulties = 1,327,104 Race Setups</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #10101e; overflow: hidden;
+    font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif; color: #fff; }
+  #wrap { position: relative; width: 100vw; height: 100vh; }
+  canvas#game { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .overlay { position: absolute; inset: 0; display: none; }
+  .overlay.show { display: block; }
+  /* ---------- menu ---------- */
+  #menu { background: linear-gradient(180deg, rgba(16,16,40,.25), rgba(16,16,40,.78) 62%, rgba(10,10,26,.94)); overflow-y: auto; }
+  #menu .inner { max-width: 1220px; margin: 0 auto; padding: 12px 22px 14px; }
+  h1.logo { font-size: 50px; letter-spacing: 1px; line-height: .95; font-style: italic; font-weight: 900;
+    background: linear-gradient(92deg,#ffd60a,#ff8500 38%,#ff2e88 72%,#00c2ff);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(3px 4px 0 rgba(0,0,0,.55)); }
+  .tagline { font-size: 17px; font-weight: 700; color: #ffe9a8; text-shadow: 1px 2px 0 #0009; margin: 4px 0 2px; }
+  .counts { font-size: 13.5px; color: #cfe8ff; font-weight: 700; text-shadow: 1px 1px 0 #000; }
+  .counts b { color: #ffd60a; }
+  .grid { display: grid; grid-template-columns: 1.25fr 1fr 1fr; gap: 12px; margin-top: 10px; }
+  .panel { background: rgba(18,20,48,.82); border: 2px solid #ffffff2e; border-radius: 14px; padding: 10px 12px;
+    box-shadow: 0 8px 24px #0008; }
+  .panel h2 { font-size: 13px; letter-spacing: 2px; text-transform: uppercase; color: #8be9ff; margin-bottom: 8px; }
+  .cards { display: grid; gap: 6px; }
+  .cards.c2 { grid-template-columns: 1fr 1fr; } .cards.c3 { grid-template-columns: repeat(3,1fr); }
+  .cards.c4 { grid-template-columns: repeat(4,1fr); }
+  button.card { text-align: left; background: #ffffff14; color: #fff; border: 2px solid transparent;
+    border-radius: 10px; padding: 7px 9px; cursor: pointer; font: inherit; }
+  button.card:hover { background: #ffffff26; }
+  button.card.sel { border-color: #ffd60a; background: #ffd60a2b; }
+  button.card .t { font-weight: 900; font-size: 14.5px; }
+  button.card .s { font-size: 11px; color: #c9d6ff; line-height: 1.25; }
+  .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 2px solid #fff;
+    vertical-align: -1px; margin-right: 5px; }
+  .statbar { display: grid; grid-template-columns: 62px 1fr 18px; align-items: center; gap: 6px; font-size: 11.5px; margin: 2px 0; }
+  .bar { height: 8px; background: #ffffff22; border-radius: 4px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: linear-gradient(90deg,#00c2ff,#7bf1a8,#ffd60a); }
+  select.part { width: 100%; font: inherit; font-size: 13.5px; font-weight: 700; color: #14213d;
+    border-radius: 8px; border: 2px solid #ffd60a; padding: 5px 7px; background: #fff7dd; margin: 2px 0 7px; }
+  .partlabel { font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; color: #8be9ff; font-weight: 800; }
+  .blurb { font-size: 12px; color: #ffe9a8; min-height: 30px; line-height: 1.35; }
+  #startbar { display: flex; gap: 12px; align-items: center; margin-top: 14px; }
+  #btn-start { font: inherit; font-size: 26px; font-weight: 900; font-style: italic; color: #20142b;
+    background: linear-gradient(180deg,#ffe45e,#ffb703); border: 3px solid #fff; border-radius: 16px;
+    padding: 12px 38px; cursor: pointer; box-shadow: 0 8px 0 #b25f00, 0 14px 28px #000a; }
+  #btn-start:active { transform: translateY(5px); box-shadow: 0 3px 0 #b25f00; }
+  .ghostbtn { font: inherit; font-weight: 800; font-size: 15px; color: #fff; background: #ffffff1f;
+    border: 2px solid #ffffff55; border-radius: 12px; padding: 11px 18px; cursor: pointer; }
+  .ghostbtn:hover { background: #ffffff33; }
+  .keys { font-size: 12.5px; color: #dbe7ff; line-height: 1.5; }
+  .keys b { background: #fff; color: #14213d; border-radius: 4px; padding: 0 5px; font-size: 11.5px; }
+  .trophyline { font-size: 13px; font-weight: 800; color: #ffd60a; }
+  /* ---------- HUD ---------- */
+  #hud { pointer-events: none; }
+  .hudbox { position: absolute; background: rgba(10,12,34,.62); border: 2px solid #ffffff3d;
+    border-radius: 12px; padding: 6px 12px; text-shadow: 1px 2px 0 #000; }
+  #hud-pos { top: 14px; left: 16px; font-size: 44px; font-weight: 900; font-style: italic; line-height: 1; }
+  #hud-pos small { font-size: 18px; color: #ffd60a; }
+  #hud-lap { top: 92px; left: 16px; font-size: 19px; font-weight: 900; }
+  #hud-lap .sub { font-size: 12.5px; color: #bfe3ff; font-weight: 700; }
+  #hud-item { top: 14px; right: 16px; width: 118px; text-align: center; }
+  #hud-item .icon { font-size: 40px; line-height: 1.15; min-height: 48px; }
+  #hud-item .name { font-size: 11.5px; font-weight: 900; color: #ffe9a8; }
+  #hud-item.rolling { border-color: #ffd60a; }
+  #hud-speed { bottom: 16px; right: 16px; text-align: right; font-size: 40px; font-weight: 900; font-style: italic; line-height: 1; }
+  #hud-speed small { font-size: 14px; color: #8be9ff; }
+  #hud-coins { bottom: 16px; left: 16px; font-size: 20px; font-weight: 900; }
+  #hud-tower { top: 168px; left: 16px; font-size: 12.5px; font-weight: 800; line-height: 1.45; min-width: 132px; }
+  #hud-tower .me { color: #ffd60a; }
+  #hud-tower .out { color: #888; text-decoration: line-through; }
+  #hud-msg { top: 11.5%; left: 50%; transform: translateX(-50%); font-size: 30px; font-weight: 900;
+    font-style: italic; color: #ffd60a; background: none; border: none; text-align: center;
+    text-shadow: 2px 3px 0 #000c; white-space: nowrap; }
+  #hud-count { top: 26%; left: 50%; transform: translate(-50%,-50%); font-size: 150px; font-weight: 900;
+    font-style: italic; color: #ffd60a; background: none; border: none; text-shadow: 5px 7px 0 #000c; }
+  #hud-drift { bottom: 86px; right: 16px; width: 170px; font-size: 11px; font-weight: 900; letter-spacing: 1px; }
+  #driftbar { height: 10px; background: #ffffff2b; border-radius: 5px; overflow: hidden; margin-top: 3px; }
+  #driftfill { height: 100%; width: 0%; background: linear-gradient(90deg,#00c2ff,#ff2e88,#ffd60a); }
+  #hud-map { bottom: 76px; left: 16px; padding: 4px; }
+  /* ---------- results / garage ---------- */
+  .sheet { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(8,8,26,.55); }
+  .sheet .card { width: min(880px, 94vw); max-height: 92vh; overflow-y: auto; background: rgba(16,18,46,.94);
+    border: 3px solid #ffd60a; border-radius: 20px; padding: 22px 30px; box-shadow: 0 24px 60px #000c; }
+  .sheet h2 { font-size: 40px; font-style: italic; font-weight: 900; color: #ffd60a; text-shadow: 2px 3px 0 #000; }
+  .sheet .sub { color: #bfe3ff; font-weight: 700; margin-bottom: 12px; }
+  table.results { width: 100%; border-collapse: collapse; font-size: 16px; font-weight: 700; }
+  table.results td, table.results th { padding: 5px 10px; border-bottom: 1px solid #ffffff22; text-align: left; }
+  table.results tr.me td { background: #ffd60a30; color: #ffe9a8; }
+  .sheet .btnrow { display: flex; gap: 12px; margin-top: 18px; }
+  .bigbtn { font: inherit; font-size: 19px; font-weight: 900; color: #20142b; border: 3px solid #fff;
+    border-radius: 13px; padding: 10px 26px; cursor: pointer; background: linear-gradient(180deg,#ffe45e,#ffb703); }
+  .achgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-top: 10px; }
+  .ach { background: #ffffff12; border-radius: 10px; padding: 8px 11px; font-size: 13px; }
+  .ach b { font-size: 14px; } .ach.locked { opacity: .45; } .ach .d { color: #c9d6ff; font-size: 12px; }
+  #toast { position: absolute; bottom: 110px; left: 50%; transform: translateX(-50%); background: #14213d;
+    border: 2px solid #ffd60a; color: #ffe9a8; font-weight: 900; font-size: 16px; border-radius: 12px;
+    padding: 9px 20px; display: none; z-index: 9; box-shadow: 0 10px 30px #000a; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="1280" height="800"></canvas>
+
+  <div id="hud" class="overlay">
+    <div class="hudbox" id="hud-pos">8<small>/12</small></div>
+    <div class="hudbox" id="hud-lap">LAP 1/3<div class="sub" id="hud-time">0:00.00</div></div>
+    <div class="hudbox" id="hud-tower"></div>
+    <div class="hudbox" id="hud-item"><div class="icon" id="item-icon">?</div><div class="name" id="item-name">ITEM</div></div>
+    <div class="hudbox" id="hud-coins">🪙 0</div>
+    <div class="hudbox" id="hud-map"><canvas id="minimap" width="150" height="110"></canvas></div>
+    <div class="hudbox" id="hud-drift">DRIFT TURBO<div id="driftbar"><div id="driftfill"></div></div></div>
+    <div class="hudbox" id="hud-speed">0<small> km/h</small></div>
+    <div class="hudbox" id="hud-msg"></div>
+    <div class="hudbox" id="hud-count"></div>
+  </div>
+
+  <div id="menu" class="overlay show">
+    <div class="inner">
+      <h1 class="logo">TURBO TUMBLE KART</h1>
+      <div class="tagline">Drift, boost and bonk your way past 11 rivals — first across the line takes the trophy!</div>
+      <div class="counts" id="counts"></div>
+      <div class="grid">
+        <div class="panel"><h2>🏁 Mode &amp; Track</h2>
+          <div class="cards c2" id="mode-cards"></div>
+          <div style="height:8px"></div>
+          <div class="cards c2" id="cup-cards"></div>
+          <div style="height:8px"></div>
+          <div class="cards c2" id="track-cards"></div>
+          <div class="blurb" id="track-blurb" style="margin-top:7px"></div>
+        </div>
+        <div class="panel"><h2>🐾 Racer</h2>
+          <div class="cards c3" id="racer-cards"></div>
+          <div id="racer-stats" style="margin-top:9px"></div>
+          <div class="blurb" id="racer-quote"></div>
+          <h2 style="margin-top:8px">⚙ Difficulty</h2>
+          <div class="cards c3" id="diff-cards"></div>
+        </div>
+        <div class="panel"><h2>🔧 Kart Garage — 1,152 builds</h2>
+          <div class="partlabel">Body · 8</div><select class="part" id="sel-body"></select>
+          <div class="partlabel">Tires · 6</div><select class="part" id="sel-tires"></select>
+          <div class="partlabel">Engine · 6</div><select class="part" id="sel-engine"></select>
+          <div class="partlabel">Glider · 4</div><select class="part" id="sel-glider"></select>
+          <div id="build-stats"></div>
+          <div class="blurb" id="build-blurb"></div>
+        </div>
+      </div>
+      <div id="startbar">
+        <button id="btn-start">🏁 START RACE</button>
+        <button class="ghostbtn" id="btn-garage">🏆 Trophies &amp; Records</button>
+        <div>
+          <div class="trophyline" id="trophyline"></div>
+          <div class="keys"><b>ARROWS</b>/<b>WASD</b> drive · <b>SPACE</b> item · <b>SHIFT</b> drift · <b>P</b> pause · <b>ESC</b> menu · mouse picks everything</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="results" class="overlay"><div class="sheet"><div class="card">
+    <h2 id="res-title">FINISH!</h2><div class="sub" id="res-sub"></div>
+    <table class="results" id="res-table"></table>
+    <div class="btnrow">
+      <button class="bigbtn" id="btn-next">Next ▶</button>
+      <button class="ghostbtn" id="btn-again">↻ Race Again</button>
+      <button class="ghostbtn" id="btn-menu">Menu</button>
+    </div>
+  </div></div></div>
+
+  <div id="garage" class="overlay"><div class="sheet"><div class="card">
+    <h2>🏆 Trophy Cabinet</h2><div class="sub" id="garage-sub"></div>
+    <div class="achgrid" id="ach-grid"></div>
+    <div class="btnrow"><button class="bigbtn" id="btn-garage-close">Back</button></div>
+  </div></div></div>
+
+  <div id="toast"></div>
+</div>
+<script type="module" src="src/game.js"></script>
+</body>
+</html>
