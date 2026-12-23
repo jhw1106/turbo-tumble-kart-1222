@@ -1,7 +1,7 @@
-// Turbo Tumble Kart — content catalogue: 10 tracks, 16 racers, 8 bodies x 6 tires
-// x 6 engines x 4 gliders x 6 liveries = 6,912 kart builds, 16 items, 5 modes,
-// 3 difficulties, 3 cups, 36 achievements. Every number in the title is a real,
-// playable axis.
+// Turbo Tumble Kart — content catalogue: 12 tracks, 20 racers, 8 bodies x 6 tires
+// x 6 engines x 4 gliders x 6 liveries x 6 trails = 41,472 kart builds, 20 items,
+// 6 modes, 3 difficulties, 3 cups, 44 achievements. Every number in the title
+// is a real, playable axis.
 export const TRACKS = [
   { id:'coast', name:'Sunspill Coast', cup:'Sunrise Cup', laps:3, len:210, theme:'coast',
     blurb:'Boardwalk straights, lighthouse hairpins and gull-dodging seaside sweepers.',
@@ -23,6 +23,10 @@ export const TRACKS = [
     blurb:'Lollipop forests, a jellybean chicane and frosting-covered esses.',
     sky:['#ff9ecb','#ffe6f4'], sun:'#ffffff', far:'#e56aa0', ground:'#ffd6ec', ground2:'#ffc4e0',
     road:'#8e5ea2', road2:'#7f5294', rumble:['#ff477e','#ffffff'], lane:'#ffe5f1', prop:'lollipop', prop2:'cupcake' },
+  { id:'reef', name:'Coral Reef Run', cup:'Sunrise Cup', laps:3, len:260, theme:'reef', curveMul:0.8, hillMul:0.55,
+    blurb:'An underwater grand tour: coral arches, kelp forests and bubble streams.',
+    sky:['#083b66','#3ec6c6'], sun:'#d8fff4', far:'#0e4d6e', ground:'#9fd8b4', ground2:'#8fcaa6',
+    road:'#2e7d8c', road2:'#286e7d', rumble:['#ff7b6b','#fff3d6'], lane:'#d8fff4', prop:'coral', prop2:'kelp' },
   { id:'neon', name:'Neon Harbor Nights', cup:'Starlight Cup', laps:3, len:240, theme:'neon',
     blurb:'Rain-slick downtown avenues under hologram billboards and harbor cranes.',
     sky:['#141433','#3b2d6e'], sun:'#e8e6ff', far:'#1d1d42', ground:'#23233f', ground2:'#1e1e36',
@@ -43,11 +47,15 @@ export const TRACKS = [
     blurb:'A glowing geode cavern: amethyst spires, glowshroom groves, mirror pools.',
     sky:['#1a0b2e','#4a1d7a'], sun:'#e8d8ff', far:'#2a1245', ground:'#3a2560', ground2:'#332055',
     road:'#57407d', road2:'#4d3870', rumble:['#00e5ff','#c77dff'], lane:'#e0c3fc', prop:'crystal', prop2:'glowshroom' },
+  { id:'castle', name:'Castle Keep Circuit', cup:'Starlight Cup', laps:3, len:235, theme:'castle', curveMul:1.22, hillMul:1.1,
+    blurb:'Torch-lit ramparts at dusk: banner gates, tower hairpins, a moat-side sprint.',
+    sky:['#2b1b4d','#ff8c5a'], sun:'#ffd9a0', far:'#241640', ground:'#35543c', ground2:'#2e4a34',
+    road:'#5a5468', road2:'#504a5e', rumble:['#ffd60a','#7b2cbf'], lane:'#ffe9a8', prop:'tower', prop2:'torch' },
 ];
 export const CUPS = [
-  { id:'sunrise', name:'Sunrise Cup', tracks:['coast','dunes','pine','bamboo','candy'], icon:'☀' },
-  { id:'starlight', name:'Starlight Cup', tracks:['neon','frost','magma','orbit','crystal'], icon:'★' },
-  { id:'allcup', name:'Grand Tour Cup', tracks:['coast','dunes','pine','bamboo','candy','neon','frost','magma','orbit','crystal'], icon:'♛' },
+  { id:'sunrise', name:'Sunrise Cup', tracks:['coast','dunes','pine','bamboo','candy','reef'], icon:'☀' },
+  { id:'starlight', name:'Starlight Cup', tracks:['neon','frost','magma','orbit','crystal','castle'], icon:'★' },
+  { id:'allcup', name:'Grand Tour Cup', tracks:['coast','dunes','pine','bamboo','candy','reef','neon','frost','magma','orbit','crystal','castle'], icon:'♛' },
 ];
 // stats 1..10: speed, accel, handling, weight
 export const RACERS = [
@@ -67,6 +75,10 @@ export const RACERS = [
   { id:'waddle', name:'Waddle', species:'Penguin', color:'#343a40', suit:'#ff8500', speed:6, accel:8, handling:9, weight:4, quote:'Ice is just fast water.' },
   { id:'koko', name:'Koko', species:'Koala', color:'#b7b7a4', suit:'#2a9d8f', speed:5, accel:6, handling:10, weight:5, quote:'Slow? I’m conserving drama.' },
   { id:'zuri', name:'Zuri', species:'Giraffe', color:'#e9c46a', suit:'#9d4edd', speed:9, accel:7, handling:5, weight:6, quote:'I can see the finish from here.' },
+  { id:'hazel', name:'Hazel', species:'Hedgehog', color:'#a98467', suit:'#e76f51', speed:6, accel:9, handling:7, weight:4, quote:'Spiky on the outside, speedy inside.' },
+  { id:'tembo', name:'Tembo', species:'Elephant', color:'#9db2ce', suit:'#2a9d8f', speed:8, accel:4, handling:5, weight:10, quote:'I never forget a racing line.' },
+  { id:'finn', name:'Finn', species:'Shark', color:'#7fb3d5', suit:'#e63946', speed:10, accel:6, handling:5, weight:7, quote:'Smell that? That’s first place.' },
+  { id:'mochi', name:'Mochi', species:'Axolotl', color:'#ffb6c9', suit:'#4361ee', speed:5, accel:9, handling:10, weight:3, quote:'Regenerating… my lead, that is.' },
 ];
 export const BODIES = [
   { id:'standard', name:'Standard Kart', speed:0, accel:0, handling:0, weight:0, color:null, blurb:'Balanced all-rounder.' },
@@ -108,6 +120,14 @@ export const PAINTS = [
   { id:'violet', name:'Violet Vortex', color:'#8338ec', blurb:'Royalty, but make it kart.' },
   { id:'mint', name:'Mint Missile', color:'#06d6a0', blurb:'Fresh to the finish.' },
 ];
+export const TRAILS = [
+  { id:'none', name:'No Trail', color:null, blurb:'Clean air, no fuss.' },
+  { id:'rainbow', name:'Rainbow Trail', color:null, blurb:'A full-spectrum ribbon behind you.' },
+  { id:'bubbles', name:'Bubble Trail', color:'#7bf1ff', blurb:'Fizzy wake, zero drag.' },
+  { id:'stars', name:'Stardust Trail', color:'#ffd60a', blurb:'Leave a little magic behind.' },
+  { id:'flames', name:'Flame Trail', color:'#ff8500', blurb:'Scorched earth, politely.' },
+  { id:'petals', name:'Petal Trail', color:'#ff8fab', blurb:'Spring follows your kart.' },
+];
 export const ITEMS = [
   { id:'mushroom', name:'Turbo Cap', icon:'🍄', blurb:'Instant speed boost.' },
   { id:'triple', name:'Triple Turbo Caps', icon:'🍄🍄🍄', blurb:'Three boosts in a row.' },
@@ -125,13 +145,18 @@ export const ITEMS = [
   { id:'horn', name:'Super Horn', icon:'📯', blurb:'A shockwave blast all around you.' },
   { id:'feather', name:'Feather Hop', icon:'🪶', blurb:'Leap clear of trouble, land boosting.' },
   { id:'boo', name:'Boo Buddy', icon:'👻', blurb:'Steals a rival’s item, shields you.' },
+  { id:'frost', name:'Frostball', icon:'❄️', blurb:'Freezes the kart it hits: spin + shrink.' },
+  { id:'bee', name:'Honeybee Swarm', icon:'🐝', blurb:'Homes in on the kart ahead. Sting!' },
+  { id:'gust', name:'Tailwind Gust', icon:'🌬️', blurb:'Boosts you, blows rivals behind sideways.' },
+  { id:'clover', name:'Lucky Clover', icon:'🍀', blurb:'Instant coins and a fresh item roll.' },
 ];
 export const MODES = [
-  { id:'gp', name:'Grand Prix', icon:'🏆', blurb:'A cup of races, points for every finish. Champion takes the trophy.' },
-  { id:'tt', name:'Time Trial', icon:'⏱', blurb:'You, the clock and your ghost. Best laps saved per track.' },
-  { id:'ko', name:'Knockout', icon:'💥', blurb:'Every 25 seconds the last kart is eliminated. Survive!' },
-  { id:'battle', name:'Balloon Battle', icon:'🎈', blurb:'Three balloons each. Item hits pop them. Last kart rolling wins.' },
-  { id:'coinrush', name:'Coin Rush', icon:'🪙', blurb:'75 seconds, coins everywhere. Richest kart wins — items still fly!' },
+  { id:'gp', name:'Grand Prix', icon:'🏆', blurb:'Cup of races, points every finish.' },
+  { id:'tt', name:'Time Trial', icon:'⏱', blurb:'You, the clock and your ghost.' },
+  { id:'ko', name:'Knockout', icon:'💥', blurb:'Last kart out every 25s. Survive!' },
+  { id:'battle', name:'Balloon Battle', icon:'🎈', blurb:'Pop 3 balloons. Last rolling wins.' },
+  { id:'coinrush', name:'Coin Rush', icon:'🪙', blurb:'75s coin grab. Richest kart wins.' },
+  { id:'drift', name:'Drift Challenge', icon:'🌀', blurb:'75s sideways style. Top score wins.' },
 ];
 export const DIFFS = [
   { id:'rookie', name:'Rookie', ai:0.82, itemRate:0.5, blurb:'Friendly rivals, gentle items.' },
@@ -140,24 +165,28 @@ export const DIFFS = [
 ];
 export const ACHIEVEMENTS = [
   ['first_win','First Trophy','Win any race.'],['podium','Podium Regular','Finish top 3 five times.'],
-  ['cup_champ','Cup Champion','Win a Grand Prix cup.'],['grand_tour','Grand Tourist','Win the 10-race Grand Tour Cup.'],
+  ['cup_champ','Cup Champion','Win a Grand Prix cup.'],['grand_tour','Grand Tourist','Win the 12-race Grand Tour Cup.'],
   ['drift_king','Drift Royalty','Release 25 drift boosts.'],['item_ace','Item Ace','Land 20 item hits.'],
   ['coin_hog','Coin Hog','Collect 100 coins.'],['comeback','Comeback Kid','Win after being 10th or worse.'],
   ['photo','Photo Finish','Win by under half a second.'],['untouchable','Untouchable','Win without spinning out.'],
   ['ko_survivor','Last Kart Rolling','Win a Knockout.'],['balloon_baron','Balloon Baron','Pop 15 balloons in Battle.'],
-  ['tt_ghost','Ghost Buster','Beat your own ghost in Time Trial.'],['all_tracks','World Tour','Race on all 10 tracks.'],
+  ['tt_ghost','Ghost Buster','Beat your own ghost in Time Trial.'],['all_tracks','World Tour','Race on 10 different tracks.'],
   ['all_racers','Full Roster','Race as 6 different racers.'],['builder','Master Builder','Race with 10 different kart builds.'],
   ['star_power','Star Power','Knock 5 rivals aside while starred.'],['bolt_rod','Storm Caller','Use 10 Storm Bolts.'],
   ['rocket_rider','Rocket Rider','Ride 10 Rocket Rides.'],['perfect_lap','Perfect Lap','Set a lap under 45 seconds.'],
   ['master_win','Master Class','Win on Master difficulty.'],['century','Century Club','Finish 25 races.'],
-  ['collector','Trophy Cabinet','Earn 18 other achievements.'],['legend','Turbo Legend','Earn 28 other achievements.'],
+  ['collector','Trophy Cabinet','Earn 22 other achievements.'],['legend','Turbo Legend','Earn 34 other achievements.'],
   ['coin_rush','Coin Rush Royalty','Win a Coin Rush.'],['draft_king','Slipstream Ace','Trigger 10 slipstream boosts.'],
   ['mega_crusher','Mega Crusher','Flatten 5 rivals with the Mega Cap.'],['horn_section','Horn Section','Blast 5 rivals with the Super Horn.'],
   ['painter','Livery Artist','Race with all 6 liveries.'],['every_racer','Full House','Race as 12 different racers.'],
   ['build_lab','Build Lab','Race with 25 different kart builds.'],['cup_collector','Cup Collector','Win all 3 cups.'],
   ['coin_vault','Coin Vault','Collect 300 coins.'],['drift_legend','Drift Legend','Release 100 drift boosts.'],
-  ['item_menace','Item Menace','Land 50 item hits.'],['grand_slam','Grand Slam','Win in all 5 modes.'],
+  ['item_menace','Item Menace','Land 50 item hits.'],['grand_slam','Grand Slam','Win in all 6 modes.'],
+  ['drift_champ','Drift Champion','Win a Drift Challenge.'],['drift_master','Sideways Royalty','Score 600+ pts in one Drift Challenge.'],
+  ['dozen_tracks','Dozen Dash','Race on all 12 tracks.'],['full_grid','Grid Regular','Race as 16 different racers.'],
+  ['trail_blazer','Trail Blazer','Race with all 6 trails.'],['bee_keeper','Bee Keeper','Send 5 Honeybee Swarms.'],
+  ['frosty','Frosty','Freeze 5 rivals with Frostballs.'],['build_wizard','Build Wizard','Race with 50 different kart builds.'],
 ].map(([id,name,desc])=>({id,name,desc}));
 export const POINTS = [15,12,10,9,8,7,6,5,4,3,2,1];
-export const BUILD_COUNT = BODIES.length * TIRES.length * ENGINES.length * GLIDERS.length * PAINTS.length; // 6912
-export const SETUP_COUNT = TRACKS.length * RACERS.length * BUILD_COUNT * MODES.length * DIFFS.length; // 16,588,800
+export const BUILD_COUNT = BODIES.length * TIRES.length * ENGINES.length * GLIDERS.length * PAINTS.length * TRAILS.length; // 41472
+export const SETUP_COUNT = TRACKS.length * RACERS.length * BUILD_COUNT * MODES.length * DIFFS.length; // 179,159,040
