@@ -1,8 +1,8 @@
-// Turbo Tumble Kart — pseudo-3D kart racer: 8 tracks, 12 racers, 1,152 kart
-// builds (8 bodies x 6 tires x 6 engines x 4 gliders), 12 items, 4 modes,
-// 3 difficulties, 3 cups, 24 achievements = 1,327,104 race setups.
+// Turbo Tumble Kart — pseudo-3D kart racer: 10 tracks, 16 racers, 6,912 kart
+// builds (8 bodies x 6 tires x 6 engines x 4 gliders x 6 liveries), 16 items,
+// 5 modes, 3 difficulties, 3 cups, 36 achievements = 16,588,800 race setups.
 // Canvas 2D, WebAudio synth, no network, no external assets.
-import { TRACKS, CUPS, RACERS, BODIES, TIRES, ENGINES, GLIDERS, ITEMS, MODES, DIFFS,
+import { TRACKS, CUPS, RACERS, BODIES, TIRES, ENGINES, GLIDERS, PAINTS, ITEMS, MODES, DIFFS,
   ACHIEVEMENTS, POINTS, BUILD_COUNT, SETUP_COUNT } from './data.js';
 
 const cv = document.getElementById('game');
@@ -20,9 +20,12 @@ function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79
 /* ---------------- save / achievements ---------------- */
 const SAVE_KEY = 'turbo-tumble-kart-v1';
 let save = { ach: {}, stats: { races: 0, wins: 0, podiums: 0, drifts: 0, itemHits: 0, coins: 0,
-  starHits: 0, bolts: 0, rockets: 0, balloonPops: 0 }, tracksRaced: {}, racersUsed: {},
-  buildsUsed: {}, bestLap: {}, ghosts: {}, cupsWon: {} };
-try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s && s.stats) save = s; } catch (e) { /* fresh save */ }
+  starHits: 0, bolts: 0, rockets: 0, balloonPops: 0, megaHits: 0, hornHits: 0, drafts: 0 },
+  tracksRaced: {}, racersUsed: {}, buildsUsed: {}, liveriesUsed: {}, modesWon: {},
+  bestLap: {}, ghosts: {}, cupsWon: {} };
+try { const s = JSON.parse(localStorage.getItem(SAVE_KEY));
+  if (s && s.stats) { save = { ...save, ...s, stats: { ...save.stats, ...s.stats } }; }
+} catch (e) { /* fresh save */ }
 function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* private mode */ } }
 let toastTimer = 0;
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.style.display = 'block';
@@ -30,7 +33,7 @@ function toast(msg) { const t = $('toast'); t.textContent = msg; t.style.display
 function award(id) { if (save.ach[id]) return; save.ach[id] = Date.now(); persist();
   const a = ACHIEVEMENTS.find((x) => x.id === id); if (a) { toast('🏆 Achievement: ' + a.name); sfx('fanfare'); }
   const n = Object.keys(save.ach).length;
-  if (n >= 13) awardSilent('collector'); if (n >= 21) awardSilent('legend'); }
+  if (n >= 19) awardSilent('collector'); if (n >= 29) awardSilent('legend'); }
 function awardSilent(id) { if (!save.ach[id]) { save.ach[id] = Date.now(); persist(); } }
 
 /* ---------------- audio (WebAudio synth) ---------------- */
@@ -103,9 +106,11 @@ function buildTrack(track) {
       offset: (R() < 0.5 ? -1 : 1) * (1.7 + R() * 2.6), scale: 0.8 + R() * 0.9 });
     if (i > 8 && i % 7 === 0) s.sprites.push({ type: R() < 0.5 ? track.prop2 : track.prop,
       offset: (R() < 0.5 ? -1 : 1) * (3.4 + R() * 3.2), scale: 1.1 + R() * 1.1 });
-    if (i > 30 && i % 34 === 0) s.boxes = [-0.62, 0, 0.62].map((x) => ({ x, active: true, timer: 0 }));
-    if (i > 20 && i % 17 === 5) s.coins = [-0.45, 0, 0.45].map((x) => ({ x, active: true }));
-    if (i > 40 && i % 88 === 40) s.ramp = true;
+    if (i > 30 && i < segments.length - 16 && i % 34 === 0)
+      s.boxes = [-0.62, 0, 0.62].map((x) => ({ x, active: true, timer: 0 }));
+    if (i > 20 && i < segments.length - 16 && i % 17 === 5)
+      s.coins = [-0.45, 0, 0.45].map((x) => ({ x, active: true, timer: 0 }));
+    if (i > 40 && i < segments.length - 20 && i % 88 === 40) s.ramp = true;
   }
   // minimap outline by integrating heading
   minimapPts = []; let mx = 0, my = 0, ang = -Math.PI / 2;
@@ -120,7 +125,7 @@ const segAt = (z) => segments[Math.floor(((z % trackLength) + trackLength) % tra
 
 /* ---------------- selection & race state ---------------- */
 const sel = { mode: 'gp', cup: 'sunrise', track: 'coast', racer: 'pip', diff: 'pro',
-  body: 'bolt', tires: 'grip', engine: 'sport', glider: 'wing' };
+  body: 'bolt', tires: 'grip', engine: 'sport', glider: 'wing', paint: 'factory' };
 let screen = 'menu';            // menu | countdown | race | results | garage
 let race = null;                // live race object
 let cupState = null;            // {cup, raceIdx, points:{racerId:pts}}
@@ -145,16 +150,20 @@ function makeRacer(def, slot, isPlayer, diff) {
   return { def, isPlayer, slot, build, progress: -slot * SEG_LEN * 2.2 - (slot % 2) * SEG_LEN,
     x: slot % 2 ? 0.42 : -0.42, speed: 0, lap: 1, lapStart: 0, bestLap: Infinity,
     finished: false, finishTime: 0, spinT: 0, starT: 0, shrinkT: 0, shield: false, boostT: 0,
-    item: null, itemRollT: 0, coins: 0, balloons: 3, eliminated: false, hits: 0,
+    item: null, itemRollT: 0, coins: 0, coinScore: 0, balloons: 3, eliminated: false, hits: 0,
     laneT: R() * 4, aiSkill: isPlayer ? 1 : diff.ai * (0.9 + R() * 0.14), itemTimer: 4 + R() * 8,
-    worstPos: 12, spinCount: 0, airT: 0, driftDir: 0, color: isPlayer
-      ? (BODIES.find((b) => b.id === sel.body).color || def.suit) : def.suit };
+    worstPos: 12, spinCount: 0, airT: 0, driftDir: 0, megaT: 0, draftT: 0, color: isPlayer
+      ? (PAINTS.find((x) => x.id === sel.paint).color ||
+         BODIES.find((b) => b.id === sel.body).color || def.suit) : def.suit };
 }
 function startRace(trackId, modeId) {
   const track = TRACKS.find((t) => t.id === trackId);
   const diff = DIFFS.find((d) => d.id === sel.diff);
   buildTrack(track);
-  const others = RACERS.filter((r) => r.id !== sel.racer);
+  // 12-kart grid drawn from the 16-racer roster, rotated per track for variety
+  const pool = RACERS.filter((r) => r.id !== sel.racer);
+  const rot = track.id.split('').reduce((a, c) => a + c.charCodeAt(0), 0) % pool.length;
+  const others = pool.slice(rot).concat(pool.slice(0, rot));
   const grid = [];
   let oi = 0;
   for (let slot = 0; slot < 12; slot++) {
@@ -162,8 +171,10 @@ function startRace(trackId, modeId) {
     else grid.push(makeRacer(others[oi++], slot, false, diff));
   }
   race = { track, mode: modeId, diff, racers: grid, player: grid[7], time: 0, countT: 3.6,
-    countShown: 4, laps: modeId === 'battle' ? 99 : track.laps, hazards: [], projectiles: [],
-    particles: [], msg: '', msgT: 0, koTimer: 25, battleTimer: 120, over: false, paused: false,
+    countShown: 4, laps: (modeId === 'battle' || modeId === 'coinrush') ? 99 : track.laps,
+    hazards: [], projectiles: [],
+    particles: [], msg: '', msgT: 0, koTimer: 25, battleTimer: 120, coinTimer: 75,
+    over: false, paused: false,
     ghost: modeId === 'tt' ? (save.ghosts[track.id] || null) : null, ghostRec: [], ghostT: 0,
     firstFinishT: 0, camX: 0, skyOff: 0, hillOff: 0 };
   if (modeId === 'tt') race.racers = [race.player];
@@ -171,12 +182,17 @@ function startRace(trackId, modeId) {
   $('menu').classList.remove('show'); $('results').classList.remove('show');
   $('garage').classList.remove('show'); $('hud').classList.add('show');
   save.tracksRaced[track.id] = 1; save.racersUsed[sel.racer] = 1;
-  save.buildsUsed[sel.body + sel.tires + sel.engine + sel.glider] = 1; persist();
-  if (Object.keys(save.tracksRaced).length >= 8) award('all_tracks');
+  save.buildsUsed[sel.body + sel.tires + sel.engine + sel.glider + sel.paint] = 1;
+  save.liveriesUsed[sel.paint] = 1; persist();
+  if (Object.keys(save.tracksRaced).length >= 10) award('all_tracks');
   if (Object.keys(save.racersUsed).length >= 6) award('all_racers');
+  if (Object.keys(save.racersUsed).length >= 12) award('every_racer');
   if (Object.keys(save.buildsUsed).length >= 10) award('builder');
+  if (Object.keys(save.buildsUsed).length >= 25) award('build_lab');
+  if (Object.keys(save.liveriesUsed).length >= 6) award('painter');
   say(modeId === 'battle' ? '🎈 Balloon Battle — pop them all!' :
       modeId === 'ko' ? '💥 Knockout — don’t be last!' :
+      modeId === 'coinrush' ? '🪙 Coin Rush — grab every coin!' :
       modeId === 'tt' ? '⏱ Time Trial — chase your ghost!' : '🏁 ' + track.name);
   updateHud(true);
 }
@@ -188,13 +204,13 @@ function playerPos() { return standings().indexOf(race.player) + 1; }
 /* ---------------- items ---------------- */
 function rollItem(r) {
   const pos = race.racers.length > 1 ? standings().indexOf(r) + 1 : 1;
-  const pool = pos <= 2 ? ['banana', 'oil', 'shield', 'mushroom', 'fakebox', 'magnet']
-    : pos <= 6 ? ['mushroom', 'orb', 'banana', 'shield', 'bomb', 'magnet', 'triple']
-    : ['triple', 'star', 'bolt', 'rocket', 'orb', 'bomb', 'mushroom'];
+  const pool = pos <= 2 ? ['banana', 'oil', 'shield', 'mushroom', 'fakebox', 'magnet', 'horn', 'feather']
+    : pos <= 6 ? ['mushroom', 'orb', 'banana', 'shield', 'bomb', 'magnet', 'triple', 'horn', 'boo', 'feather']
+    : ['triple', 'star', 'bolt', 'rocket', 'orb', 'bomb', 'mushroom', 'mega', 'boo'];
   return pool[Math.floor(Math.random() * pool.length)];
 }
 function hitRacer(victim, byPlayer, kind) {
-  if (victim.finished || victim.eliminated || victim.starT > 0) return false;
+  if (victim.finished || victim.eliminated || victim.starT > 0 || victim.megaT > 0) return false;
   if (victim.shield) { victim.shield = false; burst(victim, '#7bf1ff', 10);
     if (victim.isPlayer) say('🫧 Shield blocked it!'); return false; }
   victim.spinT = Math.max(victim.spinT, 1.5); victim.speed *= 0.25; victim.spinCount++;
@@ -204,7 +220,8 @@ function hitRacer(victim, byPlayer, kind) {
     if (victim.balloons <= 0) { victim.eliminated = true;
       say(victim.isPlayer ? '🎈💥 Out of balloons!' : '🎈 ' + victim.def.name + ' is out!'); } }
   if (byPlayer && !victim.isPlayer) { save.stats.itemHits++;
-    if (save.stats.itemHits >= 20) award('item_ace'); persist(); }
+    if (save.stats.itemHits >= 20) award('item_ace');
+    if (save.stats.itemHits >= 50) award('item_menace'); persist(); }
   if (victim.isPlayer) { sfx('spin'); say(kind === 'banana' ? '🍌 Slipped on a peel!' : '💥 You got hit!'); }
   return true;
 }
@@ -235,6 +252,24 @@ function useItem(r) {
   else if (id === 'rocket') { r.rocketT = 3.2; r.boostT = Math.max(r.boostT, 3.2);
     if (r.isPlayer) { save.stats.rockets++; if (save.stats.rockets >= 10) award('rocket_rider');
       say('🚀 Rocket Ride!'); sfx('boost'); persist(); } }
+  else if (id === 'mega') { r.megaT = 6; r.boostT = Math.max(r.boostT, 1.2);
+    burst(r, '#ffd60a', 22); if (r.isPlayer) { say('👑 MEGA! Flatten them!'); sfx('boost'); } }
+  else if (id === 'horn') { let n = 0; burst(r, '#7bf1ff', 30); sfx('hit');
+    for (const o of race.racers) if (o !== r && !o.eliminated &&
+        Math.abs(o.progress - r.progress) < SEG_LEN * 3.5 && Math.abs(o.x - r.x) < 1.15)
+      if (hitRacer(o, r.isPlayer, 'horn')) n++;
+    if (r.isPlayer) { save.stats.hornHits += n;
+      if (save.stats.hornHits >= 5) award('horn_section');
+      say('📯 Super Horn blasted ' + n + '!'); persist(); } }
+  else if (id === 'feather') { r.airT = 0.95; r.boostT = Math.max(r.boostT, 0.9);
+    burst(r, '#ffffff', 12); if (r.isPlayer) { say('🪶 Feather Hop!'); sfx('boost'); } }
+  else if (id === 'boo') { const victims = standings().filter((o) => o !== r && o.item);
+    const v = victims[0];
+    if (v) { r.item = v.item; v.item = null;
+      if (r.isPlayer) say('👻 Boo stole ' + v.def.name + '’s item!');
+      else if (v.isPlayer) { say('👻 Boo stole your item!'); updateItemHud(); } }
+    r.shield = true; burst(r, '#e0c3fc', 14);
+    if (r.isPlayer && !v) say('👻 Boo shield up!'); }
   if (r.isPlayer) updateItemHud();
 }
 function explode(p) { burst({ progress: p.z, x: p.x }, '#ff8500', 30); sfx('hit');
@@ -245,7 +280,8 @@ function explode(p) { burst({ progress: p.z, x: p.x }, '#ff8500', 30); sfx('hit'
 /* ---------------- simulation ---------------- */
 const MAX_SPEED = 12000;
 function topSpeed(r) { return MAX_SPEED * (0.86 + r.build.speed * 0.022) *
-  (r.isPlayer ? 1 : r.aiSkill) * (r.shrinkT > 0 ? 0.62 : 1) * (1 + Math.min(10, r.coins) * 0.004); }
+  (r.isPlayer ? 1 : r.aiSkill) * (r.shrinkT > 0 ? 0.62 : 1) * (r.megaT > 0 ? 1.12 : 1) *
+  (1 + Math.min(10, r.coins) * 0.004); }
 function update(dt) {
   if (!race || race.paused) return;
   const p = race.player;
@@ -268,10 +304,12 @@ function update(dt) {
   const drifting = (keys.ShiftLeft || keys.ShiftRight) && steer !== 0 && p.speed > MAX_SPEED * 0.42 && p.spinT <= 0;
   if (drifting) { if (p.driftDir === 0) p.driftDir = steer;
     p.driftCharge = Math.min(2.2, (p.driftCharge || 0) + dt);
-    if (Math.random() < 0.7) race.particles.push({ z: p.progress, x: p.x, vx: -steer, vy: 0.6,
-      h: 0.1, life: 0.4, color: p.driftCharge > 1.4 ? '#ffd60a' : p.driftCharge > 0.7 ? '#ff2e88' : '#00c2ff' });
+    if (Math.random() < 0.85) race.particles.push({ z: p.progress, x: p.x + (Math.random() - 0.5) * 0.3,
+      vx: -steer, vy: 0.6, h: 0.08, life: 0.55, smoke: true,
+      color: p.driftCharge > 1.4 ? '#ffd60a' : p.driftCharge > 0.7 ? '#ff8fab' : 'rgba(255,255,255,.9)' });
   } else if (p.driftDir !== 0) { if ((p.driftCharge || 0) > 0.65) { p.boostT = Math.max(p.boostT, 0.7 + p.driftCharge * 0.55);
-      save.stats.drifts++; if (save.stats.drifts >= 25) award('drift_king'); sfx('boost'); persist(); }
+      save.stats.drifts++; if (save.stats.drifts >= 25) award('drift_king');
+      if (save.stats.drifts >= 100) award('drift_legend'); sfx('boost'); persist(); }
     p.driftDir = 0; p.driftCharge = 0; }
   const dx = dt * 2.1 * speedPct * (0.75 + p.build.handling * 0.045) * p.build.grip;
   if (p.spinT <= 0 && !p.rocketT) p.x += steer * dx * (drifting ? 1.35 : 1);
@@ -289,6 +327,24 @@ function update(dt) {
   else p.speed -= MAX_SPEED * dt * 0.16;
   p.speed = clamp(p.speed, 0, MAX_SPEED * 1.45);
   if (p.speed > max && p.boostT <= 0) p.speed = Math.max(max, p.speed - MAX_SPEED * dt * 0.55);
+  // slipstream: tuck in behind a rival to charge a draft boost
+  let drafting = false;
+  if (p.speed > MAX_SPEED * 0.55 && p.spinT <= 0) for (const r of race.racers) {
+    if (r === p || r.eliminated) continue;
+    const dz = r.progress - p.progress;
+    if (dz > SEG_LEN * 1.1 && dz < SEG_LEN * 7 && Math.abs(r.x - p.x) < 0.36) { drafting = true; break; } }
+  if (drafting) { p.draftT += dt;
+    if (Math.random() < 0.8) race.particles.push({ z: p.progress + SEG_LEN * 2,
+      x: p.x + (Math.random() - 0.5) * 0.7, vx: 0, vy: 0.3, h: 0.5, life: 0.3, color: '#bfe9ff' });
+    if (p.draftT >= 1.6) { p.draftT = 0; p.boostT = Math.max(p.boostT, 1.5);
+      save.stats.drafts++; if (save.stats.drafts >= 10) award('draft_king');
+      say('💨 Slipstream boost!'); sfx('boost'); persist(); } }
+  else p.draftT = Math.max(0, p.draftT - dt * 1.5);
+  // exhaust puffs while accelerating / boosting
+  if ((accelIn || p.boostT > 0) && p.speed > 800 && Math.random() < 0.55)
+    race.particles.push({ z: p.progress - SEG_LEN * 0.4, x: p.x + (Math.random() - 0.5) * 0.24,
+      vx: 0, vy: 0.4, h: 0.12, life: 0.5, smoke: true,
+      color: p.boostT > 0 ? '#ffb703' : 'rgba(220,228,240,.85)' });
   advance(p, dt);
   // --- AI racers ---
   for (const r of race.racers) { if (r.isPlayer || r.finished || r.eliminated) continue;
@@ -310,6 +366,9 @@ function update(dt) {
     for (const hz of race.hazards) if (hz.active && hz.z > r.progress && hz.z - r.progress < SEG_LEN * 6
       && Math.abs(hz.x - r.x) < 0.4 && Math.random() < 0.75) r.laneTarget = hz.x > 0 ? -0.7 : 0.7;
     advance(r, dt);
+    const rCoins = segAt(r.progress + PLAYER_Z).coins;
+    if (rCoins) for (const c of rCoins) if (c.active && Math.abs(r.x - c.x) < 0.34) {
+      c.active = false; c.timer = 4; r.coins = Math.min(10, r.coins + 1); r.coinScore++; }
     r.itemTimer -= dt * race.diff.itemRate;
     if (r.item && r.itemTimer <= 0) { useItem(r); r.itemTimer = 5 + Math.random() * 9; }
     if (!r.item && Math.random() < dt * 0.05 * race.diff.itemRate) r.item = rollItem(r);
@@ -317,6 +376,7 @@ function update(dt) {
   // --- timers / effects on everyone ---
   for (const r of race.racers) { r.boostT = Math.max(0, r.boostT - dt);
     r.starT = Math.max(0, r.starT - dt); r.shrinkT = Math.max(0, r.shrinkT - dt);
+    r.megaT = Math.max(0, r.megaT - dt);
     if (r.magnetT > 0) { r.magnetT -= dt;
       for (const o of race.racers) if (o !== r && Math.abs(o.progress - r.progress) < SEG_LEN * 8)
         o.x += clamp(r.x - o.x, -dt * 0.5, dt * 0.5); }
@@ -330,7 +390,9 @@ function update(dt) {
     if (Math.abs(dz) < SEG_LEN * 0.9 && Math.abs(r.x - p.x) < 0.34) {
       if (p.starT > 0 && hitRacer(r, true, 'star')) { save.stats.starHits++;
         if (save.stats.starHits >= 5) award('star_power'); persist(); }
-      else if (r.starT > 0) hitRacer(p, false, 'star');
+      else if (p.megaT > 0 && hitRacer(r, true, 'mega')) { save.stats.megaHits++;
+        if (save.stats.megaHits >= 5) award('mega_crusher'); sfx('hit'); persist(); }
+      else if (r.starT > 0 || r.megaT > 0) hitRacer(p, false, 'star');
       else { const push = (p.build.weight - r.build.weight) * 0.012;
         r.x += (r.x >= p.x ? 1 : -1) * (0.05 + Math.max(0, push));
         p.x -= (r.x >= p.x ? 1 : -1) * (0.05 + Math.max(0, -push));
@@ -338,7 +400,7 @@ function update(dt) {
     } }
   // hazards
   for (const hz of race.hazards) { if (!hz.active) continue;
-    for (const r of race.racers) { if (r === hz.owner || r.eliminated) continue;
+    for (const r of race.racers) { if (r === hz.owner || r.eliminated || r.airT > 0.25) continue;
       if (Math.abs(r.progress - hz.z) < SEG_LEN * 0.55 && Math.abs(r.x - hz.x) < 0.3) {
         hz.active = false; hitRacer(r, hz.owner.isPlayer, hz.type); break; } } }
   race.hazards = race.hazards.filter((h) => h.active && p.progress - h.z < trackLength * 0.6);
@@ -360,10 +422,14 @@ function update(dt) {
       b.active = false; b.timer = 6; p.itemRollT = 0.85; updateItemHud(); break; }
   if (pSeg.coins) for (const c of pSeg.coins) if (c.active &&
       (Math.abs(p.x - c.x) < 0.34 || (p.magnetT > 0 && Math.abs(p.x - c.x) < 1.1))) {
-      c.active = false; p.coins = Math.min(10, p.coins + 1); save.stats.coins++;
-      if (save.stats.coins >= 100) award('coin_hog'); sfx('coin'); persist(); }
-  for (const s of segments) if (s.boxes) for (const b of s.boxes)
-    if (!b.active && (b.timer -= dt) <= 0) b.active = true;
+      c.active = false; c.timer = 4; p.coins = Math.min(10, p.coins + 1); p.coinScore++;
+      save.stats.coins++;
+      if (save.stats.coins >= 100) award('coin_hog');
+      if (save.stats.coins >= 300) award('coin_vault'); sfx('coin'); persist(); }
+  for (const s of segments) { if (s.boxes) for (const b of s.boxes)
+      if (!b.active && (b.timer -= dt) <= 0) b.active = true;
+    if (s.coins) for (const c of s.coins)
+      if (!c.active && (c.timer -= dt) <= 0) c.active = true; }
   // ramp jump
   if (pSeg.ramp && p.speed > MAX_SPEED * 0.55 && p.airT <= 0) {
     p.airT = 0.55 + p.build.air * 0.32; if (p.build.air >= 2) p.boostT = Math.max(p.boostT, 0.8);
@@ -383,6 +449,8 @@ function update(dt) {
   if (race.mode === 'battle' && !race.over) { race.battleTimer -= dt;
     const alive = race.racers.filter((r) => !r.eliminated);
     if (p.eliminated || alive.length <= 1 || race.battleTimer <= 0) endRace(); }
+  if (race.mode === 'coinrush' && !race.over) { race.coinTimer -= dt;
+    if (race.coinTimer <= 0) endRace(); }
   p.worstPos = Math.max(p.worstPos === 12 ? playerPos() : p.worstPos, playerPos());
   if (race.firstFinishT && race.time - race.firstFinishT > 35 && !race.over) endRace();
   race.skyOff += seg.curve * speedPct * dt * 6;
@@ -401,7 +469,7 @@ function advance(r, dt) {
     const lapTime = race.time - r.lapStart; r.lapStart = race.time;
     if (lapTime > 5) r.bestLap = Math.min(r.bestLap, lapTime);
     r.lap = lapAfter + 1;
-    if (r.isPlayer && race.mode !== 'battle') {
+    if (r.isPlayer && race.mode !== 'battle' && race.mode !== 'coinrush') {
       if (r.lap > race.laps) { r.finished = true; r.finishTime = race.time; endRace(); }
       else { say(r.lap === race.laps ? '🏁 FINAL LAP!' : 'Lap ' + r.lap + ' / ' + race.laps);
         sfx('pickup'); } }
@@ -419,16 +487,25 @@ function endRace() {
   let order;
   if (race.mode === 'battle') order = [...race.racers].sort((a, b) =>
     (b.balloons - a.balloons) || (b.hits - a.hits) || (b.progress - a.progress));
+  else if (race.mode === 'coinrush') order = [...race.racers].sort((a, b) =>
+    (b.coinScore - a.coinScore) || (b.progress - a.progress));
   else if (race.mode === 'ko') order = [...race.racers].sort((a, b) =>
     (a.eliminated - b.eliminated) || (b.progress - a.progress));
   else order = standings();
   const pos = order.indexOf(p) + 1;
   save.stats.races++;
   if (pos === 1) { save.stats.wins++; award('first_win');
+    save.modesWon[race.mode] = 1;
+    if (Object.keys(save.modesWon).length >= 5) award('grand_slam');
     if (p.worstPos >= 10) award('comeback');
     if (p.spinCount === 0 && race.mode !== 'tt') award('untouchable');
     if (race.diff.id === 'master' && race.mode !== 'tt') award('master_win');
-    if (race.mode === 'ko') award('ko_survivor'); }
+    if (race.mode === 'ko') award('ko_survivor');
+    if (race.mode === 'coinrush') award('coin_rush'); }
+  // confetti over the player kart behind the results sheet
+  for (let i = 0; i < 90; i++) race.particles.push({ z: p.progress + (Math.random() - 0.5) * SEG_LEN * 6,
+    x: p.x + (Math.random() - 0.5) * 1.6, vx: 0, vy: 0, h: 0.6 + Math.random() * 1.8,
+    life: 1.6 + Math.random(), color: ['#ffd60a', '#ff2e88', '#00c2ff', '#7bf1a8', '#ff8500'][i % 5] });
   if (pos <= 3 && race.mode !== 'tt') { save.stats.podiums++;
     if (save.stats.podiums >= 5) award('podium'); }
   if (save.stats.races >= 25) award('century');
@@ -456,14 +533,17 @@ function endRace() {
   if (cupDone) { const champ = rows[0];
     $('res-title').textContent = champ.isPlayer ? '♛ CUP CHAMPION!' : '♛ ' + champ.def.name + ' takes the cup';
     if (champ.isPlayer) { save.cupsWon[cupState.cup.id] = 1; award('cup_champ');
-      if (cupState.cup.id === 'allcup') award('grand_tour'); persist(); } }
+      if (cupState.cup.id === 'allcup') award('grand_tour');
+      if (Object.keys(save.cupsWon).length >= 3) award('cup_collector'); persist(); } }
   $('res-table').innerHTML = '<tr><th>#</th><th>Racer</th><th>' +
-    (race.mode === 'battle' ? '🎈 Balloons' : race.mode === 'tt' ? 'Time' : 'Gap') + '</th><th>' +
+    (race.mode === 'battle' ? '🎈 Balloons' : race.mode === 'coinrush' ? '🪙 Coins'
+      : race.mode === 'tt' ? 'Time' : 'Gap') + '</th><th>' +
     (cupState && race.mode === 'gp' ? 'Cup pts' : 'Best lap') + '</th></tr>' +
     rows.map((r, i) => '<tr class="' + (r.isPlayer ? 'me' : '') + '"><td>' + (i + 1) + '</td><td>' +
       '<span class="swatch" style="background:' + r.def.color + '"></span>' + r.def.name +
       ' <span style="color:#9fb6ff">the ' + r.def.species + '</span>' + (r.eliminated ? ' 💥' : '') +
       '</td><td>' + (race.mode === 'battle' ? '🎈'.repeat(Math.max(0, r.balloons))
+        : race.mode === 'coinrush' ? '🪙 ' + r.coinScore
         : r.isPlayer || race.mode === 'tt' ? fmtTime(race.time)
         : '+' + Math.max(0, (order[0].progress - r.progress) / MAX_SPEED).toFixed(1) + 's') +
       '</td><td>' + (cupState && race.mode === 'gp' ? (cupState.points[r.def.id] || 0)
@@ -486,9 +566,14 @@ function poly(x1, y1, x2, y2, x3, y3, x4, y4, color) { ctx.fillStyle = color; ct
   ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.lineTo(x3, y3); ctx.lineTo(x4, y4); ctx.closePath(); ctx.fill(); }
 function drawSky(track, t) {
   const g = ctx.createLinearGradient(0, 0, 0, H * 0.62);
-  g.addColorStop(0, track.sky[0]); g.addColorStop(1, track.sky[1]);
+  g.addColorStop(0, track.sky[0]); g.addColorStop(0.62, track.sky[1]);
+  g.addColorStop(1, shade(track.sky[1], 26));
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  const night = ['neon', 'space', 'magma', 'frost'].includes(track.theme);
+  // warm horizon glow band behind the far silhouette
+  const hg = ctx.createLinearGradient(0, H * 0.34, 0, H * 0.58);
+  hg.addColorStop(0, 'rgba(255,240,200,0)'); hg.addColorStop(1, 'rgba(255,240,200,.34)');
+  ctx.fillStyle = hg; ctx.fillRect(0, H * 0.34, W, H * 0.24);
+  const night = ['neon', 'space', 'magma', 'frost', 'crystal'].includes(track.theme);
   if (night) { const R = rng(42); ctx.fillStyle = '#ffffff';
     for (let i = 0; i < 130; i++) { const x = (R() * W - race.skyOff * 0.4 % W + W) % W;
       ctx.globalAlpha = 0.35 + R() * 0.65; ctx.fillRect(x, R() * H * 0.42, 2, 2); } ctx.globalAlpha = 1; }
@@ -505,32 +590,79 @@ function drawSky(track, t) {
     ctx.beginPath(); ctx.ellipse(ex + 24, ey + 26, 22, 12, -0.4, 0, 7); ctx.fill(); }
   // sun / moon
   const sx = W * 0.72 - (race.skyOff * 0.55 % (W + 240)) + 120, sy = track.theme === 'neon' ? 92 : 118;
-  ctx.fillStyle = track.sun; ctx.shadowColor = track.sun; ctx.shadowBlur = night ? 18 : 46;
-  ctx.beginPath(); ctx.arc(sx, sy, night ? 34 : 46, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
+  const sg = ctx.createRadialGradient(sx, sy, 4, sx, sy, night ? 58 : 108);
+  sg.addColorStop(0, track.sun); sg.addColorStop(0.58, track.sun); sg.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(sx, sy, night ? 58 : 108, 0, 7); ctx.fill();
   if (night && track.theme !== 'space') { ctx.fillStyle = track.sky[0];
     ctx.beginPath(); ctx.arc(sx + 16, sy - 8, 30, 0, 7); ctx.fill(); }
   if (!night) { ctx.fillStyle = 'rgba(255,255,255,.92)';
     for (let i = 0; i < 7; i++) { const cx = ((i * 263 - race.skyOff * 1.4) % (W + 320) + W + 320) % (W + 320) - 160;
-      const cy = 56 + (i * 47) % 150; cloud(cx, cy, 0.8 + (i % 3) * 0.35); } }
-  // far silhouette
-  ctx.fillStyle = track.far; ctx.beginPath(); ctx.moveTo(0, H * 0.56);
-  const R = rng(track.id.length * 91 + 5);
-  const peaks = []; for (let i = 0; i <= 16; i++) peaks.push(0.30 + R() * 0.2);
-  for (let i = 0; i <= 16; i++) { const x = i / 16 * W - (race.hillOff % (W / 16));
-    ctx.lineTo(x, H * (track.theme === 'neon' || track.theme === 'space'
-      ? 0.56 - (i % 2 ? 0.16 + (i * 37 % 10) / 60 : 0.05) : peaks[i])); }
-  ctx.lineTo(W, H * 0.56); ctx.closePath(); ctx.fill();
+      const cy = 56 + (i * 47) % 150; cloud(cx, cy, 0.8 + (i % 3) * 0.35); }
+    // distant birds wheeling over the horizon
+    ctx.strokeStyle = 'rgba(30,40,70,.55)'; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+    for (let i = 0; i < 6; i++) { const bx = ((i * 311 - race.skyOff * 2.2 - t * 14) % (W + 200) + W + 200) % (W + 200) - 100;
+      const by = 92 + (i * 61) % 130 + Math.sin(t * 1.7 + i * 2) * 7, flap = Math.sin(t * 9 + i * 1.6) * 5;
+      ctx.beginPath(); ctx.moveTo(bx - 11, by - flap); ctx.quadraticCurveTo(bx - 4, by + 3, bx, by);
+      ctx.quadraticCurveTo(bx + 4, by + 3, bx + 11, by - flap); ctx.stroke(); } }
+  // far silhouette, then a nearer darker ridge for parallax depth
+  const ridge = (off, base, amp, seed, color) => {
+    const R = rng(seed); const peaks = [];
+    for (let i = 0; i <= 18; i++) peaks.push(base - R() * amp);
+    ctx.fillStyle = color;
+    if (track.theme === 'neon' || track.theme === 'space') {   // skyline blocks
+      const bw = (W + 180) / 18;
+      for (let i = 0; i <= 18; i++) { const x = i * bw - 90 - (off % bw);
+        const bh = H * amp * (0.45 + ((i * 37 + seed) % 10) / 13);
+        ctx.fillRect(x, H * 0.58 - bh, bw * 0.86, bh); }
+      return; }
+    ctx.beginPath(); ctx.moveTo(-90, H * 0.58);
+    for (let i = 0; i <= 18; i++) { const x = i / 18 * (W + 180) - 90 - (off % ((W + 180) / 18));
+      ctx.lineTo(x, H * (track.theme === 'crystal'
+        ? 0.58 - (i % 2 ? amp * (0.6 + (i * 37 % 10) / 14) : amp * 0.22) : peaks[i])); }
+    ctx.lineTo(W + 90, H * 0.58); ctx.closePath(); ctx.fill(); };
+  ridge(race.hillOff * 0.55, 0.52, 0.22, track.id.length * 91 + 5, shade(track.far, 34));
+  ridge(race.hillOff, 0.58, 0.17, track.id.length * 57 + 11, track.far);
   if (track.theme === 'neon') { ctx.fillStyle = '#ffe45e';
     for (let i = 0; i < 90; i++) ctx.fillRect((i * 149 - race.hillOff * 0.9 % W + W) % W,
       H * 0.36 + (i * 53) % 130, 3, 4); }
+  if (track.theme === 'crystal') { ctx.fillStyle = '#e0c3fc';
+    for (let i = 0; i < 46; i++) { const x = (i * 197 - race.hillOff * 0.8 % W + W) % W;
+      ctx.globalAlpha = 0.5 + 0.5 * Math.sin(t * 3 + i * 2.4);
+      ctx.fillRect(x, H * 0.34 + (i * 71) % 150, 3, 3); } ctx.globalAlpha = 1; }
 }
 function cloud(x, y, s) { ctx.beginPath();
   ctx.ellipse(x, y, 52 * s, 20 * s, 0, 0, 7); ctx.ellipse(x - 34 * s, y + 6 * s, 34 * s, 15 * s, 0, 0, 7);
   ctx.ellipse(x + 36 * s, y + 6 * s, 38 * s, 16 * s, 0, 0, 7); ctx.fill(); }
+// screen-space weather / ambience per theme (deterministic, time-driven)
+function drawAmbient(track, t) {
+  const th = track.theme;
+  const conf = { snow: [90, '#ffffff', 46], volcano: [60, '#ffb703', -38], neon: [110, '#9fd8ff', 340],
+    candy: [46, '#ff8fab', 30], bamboo: [46, '#ffd9a0', 26], forest: [40, '#ffe45e', 12],
+    desert: [60, '#ffe3b3', 60], coast: [36, '#ffffff', 16], crystal: [56, '#e0c3fc', -14],
+    space: [50, '#caf0f8', 22] }[th];
+  if (!conf) return;
+  const [n, color, fall] = conf;
+  for (let i = 0; i < n; i++) {
+    const seed = i * 137.5;
+    const drift = Math.sin(t * 0.9 + seed) * 26 - race.skyOff * 0.35;
+    const x = ((seed * 7.3 + drift) % W + W) % W;
+    const y = (((seed * 3.1 + t * fall) % H) + H) % H;
+    ctx.globalAlpha = 0.25 + 0.55 * Math.abs(Math.sin(seed + t * 1.3));
+    ctx.fillStyle = color;
+    if (th === 'neon') ctx.fillRect(x, y, 1.6, 15);                    // rain streaks
+    else if (th === 'desert') ctx.fillRect(x, y, 13, 1.8);            // blown sand
+    else if (th === 'candy' || th === 'bamboo') {                     // petals
+      ctx.save(); ctx.translate(x, y); ctx.rotate(t * 2 + seed);
+      ctx.beginPath(); ctx.ellipse(0, 0, 6, 3.4, 0, 0, 7); ctx.fill(); ctx.restore(); }
+    else { ctx.beginPath(); ctx.arc(x, y, th === 'snow' ? 2.8 : 2.2, 0, 7); ctx.fill(); } }
+  ctx.globalAlpha = 1;
+}
 
 function drawProp(type, x, y, s, t) {  // s = pixel height unit
   ctx.save(); ctx.translate(x, y);
   const u = s / 100;
+  ctx.fillStyle = 'rgba(0,0,0,.26)'; ctx.beginPath();      // ground shadow
+  ctx.ellipse(6 * u, 2 * u, 40 * u, 8 * u, 0, 0, 7); ctx.fill();
   if (type === 'palm' || type === 'snowpine' || type === 'pine') {
     ctx.fillStyle = type === 'palm' ? '#8a5a44' : '#5d4037';
     ctx.fillRect(-4 * u, -62 * u, 8 * u, 62 * u);
@@ -573,14 +705,16 @@ function drawProp(type, x, y, s, t) {  // s = pixel height unit
   } else if (type === 'sign') { ctx.fillStyle = '#1a1a33'; ctx.fillRect(-4 * u, -70 * u, 8 * u, 70 * u);
     const cols = ['#ff2e88', '#00e5ff', '#ffd60a', '#7bf1a8'];
     const c = cols[Math.floor(Math.abs(x)) % 4];
-    ctx.shadowColor = c; ctx.shadowBlur = 16 * u; ctx.fillStyle = c;
-    ctx.beginPath(); ctx.roundRect(-27 * u, -100 * u, 54 * u, 36 * u, 6 * u); ctx.fill(); ctx.shadowBlur = 0;
+    ctx.globalAlpha = 0.35; ctx.fillStyle = c;
+    ctx.beginPath(); ctx.roundRect(-33 * u, -106 * u, 66 * u, 48 * u, 9 * u); ctx.fill(); ctx.globalAlpha = 1;
+    ctx.beginPath(); ctx.roundRect(-27 * u, -100 * u, 54 * u, 36 * u, 6 * u); ctx.fill();
     ctx.fillStyle = '#10102a'; ctx.font = '900 ' + Math.max(6, 19 * u) + 'px Trebuchet MS';
     ctx.textAlign = 'center'; ctx.fillText(['KART', 'GO!', '★', 'TURBO'][Math.floor(Math.abs(x)) % 4], 0, -74 * u);
   } else if (type === 'lamp' || type === 'antenna') { ctx.strokeStyle = '#9fb6ff'; ctx.lineWidth = 4 * u;
     ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -84 * u); ctx.stroke();
-    ctx.fillStyle = '#ffe45e'; ctx.shadowColor = '#ffe45e'; ctx.shadowBlur = 18 * u;
-    ctx.beginPath(); ctx.arc(0, -88 * u, 8 * u, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
+    ctx.globalAlpha = 0.32; ctx.fillStyle = '#ffe45e';
+    ctx.beginPath(); ctx.arc(0, -88 * u, 19 * u, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+    ctx.beginPath(); ctx.arc(0, -88 * u, 8 * u, 0, 7); ctx.fill();
     if (type === 'antenna') { ctx.strokeStyle = '#5a6b9e'; ctx.beginPath();
       ctx.arc(0, -70 * u, 22 * u, 0.4, 2.6); ctx.stroke(); }
   } else if (type === 'snowman') { ctx.fillStyle = '#fff';
@@ -590,22 +724,65 @@ function drawProp(type, x, y, s, t) {  // s = pixel height unit
     ctx.fillStyle = '#222'; ctx.beginPath(); ctx.arc(-5 * u, -52 * u, 2.4 * u, 0, 7);
     ctx.arc(5 * u, -52 * u, 2.4 * u, 0, 7); ctx.fill();
     ctx.fillStyle = '#e63946'; ctx.fillRect(-12 * u, -38 * u, 24 * u, 6 * u);
-  } else if (type === 'ember') { ctx.fillStyle = '#ff6d00'; ctx.shadowColor = '#ff8500'; ctx.shadowBlur = 14 * u;
+  } else if (type === 'ember') { ctx.globalAlpha = 0.3; ctx.fillStyle = '#ff8500'; ctx.beginPath(); ctx.ellipse(0, -24 * u, 26 * u, 34 * u, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1; ctx.fillStyle = '#ff6d00';
     ctx.beginPath(); ctx.moveTo(0, -52 * u); ctx.quadraticCurveTo(20 * u, -18 * u, 12 * u, 0);
-    ctx.lineTo(-12 * u, 0); ctx.quadraticCurveTo(-20 * u, -18 * u, 0, -52 * u); ctx.fill(); ctx.shadowBlur = 0;
+    ctx.lineTo(-12 * u, 0); ctx.quadraticCurveTo(-20 * u, -18 * u, 0, -52 * u); ctx.fill();
     ctx.fillStyle = '#ffd60a'; ctx.beginPath(); ctx.ellipse(0, -14 * u, 7 * u, 14 * u, 0, 0, 7); ctx.fill();
   } else if (type === 'crate') { ctx.fillStyle = '#5a6b9e'; ctx.fillRect(-26 * u, -42 * u, 52 * u, 42 * u);
     ctx.strokeStyle = '#caf0f8'; ctx.lineWidth = 3 * u; ctx.strokeRect(-26 * u, -42 * u, 52 * u, 42 * u);
     ctx.beginPath(); ctx.moveTo(-26 * u, -42 * u); ctx.lineTo(26 * u, 0);
     ctx.moveTo(26 * u, -42 * u); ctx.lineTo(-26 * u, 0); ctx.stroke();
+  } else if (type === 'bamboo') {
+    for (const [bx, bh, lean] of [[-20, 118, -4], [0, 138, 2], [19, 106, 6]]) {
+      ctx.strokeStyle = '#3f9e4d'; ctx.lineWidth = 9 * u; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(bx * u, 0); ctx.lineTo((bx + lean) * u, -bh * u); ctx.stroke();
+      ctx.strokeStyle = '#2c7a3a'; ctx.lineWidth = 3 * u;
+      for (let j = 1; j < 5; j++) { ctx.beginPath();
+        ctx.moveTo((bx + lean * j / 5 - 5) * u, -bh * j / 5 * u);
+        ctx.lineTo((bx + lean * j / 5 + 5) * u, -bh * j / 5 * u); ctx.stroke(); }
+      ctx.fillStyle = '#57cc7a';
+      for (let j = 0; j < 4; j++) { const a = -0.6 - j * 0.55;
+        ctx.beginPath(); ctx.ellipse((bx + lean) * u + Math.cos(a) * 24 * u,
+          -bh * u + Math.sin(a) * 12 * u, 20 * u, 6 * u, a, 0, 7); ctx.fill(); } }
+  } else if (type === 'lantern') { ctx.strokeStyle = '#5d4037'; ctx.lineWidth = 5 * u;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -86 * u); ctx.lineTo(24 * u, -86 * u); ctx.stroke();
+    const sway = Math.sin(t * 2.2 + x * 0.02) * 4 * u;
+    ctx.strokeStyle = '#5d4037'; ctx.lineWidth = 2.4 * u;
+    ctx.beginPath(); ctx.moveTo(24 * u, -86 * u); ctx.lineTo(24 * u + sway, -72 * u); ctx.stroke();
+    ctx.globalAlpha = 0.3; ctx.fillStyle = '#ffb703'; ctx.beginPath(); ctx.arc(24 * u + sway, -58 * u, 27 * u, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+        const lg = ctx.createRadialGradient(24 * u + sway, -58 * u, 2 * u, 24 * u + sway, -58 * u, 17 * u);
+    lg.addColorStop(0, '#fff3b0'); lg.addColorStop(1, '#ff8500'); ctx.fillStyle = lg;
+    ctx.beginPath(); ctx.ellipse(24 * u + sway, -58 * u, 14 * u, 17 * u, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#c1121f';
+    ctx.fillRect((17 + sway / u) * u, -77 * u, 14 * u, 5 * u);
+    ctx.fillRect((17 + sway / u) * u, -44 * u, 14 * u, 5 * u);
+  } else if (type === 'crystal') {
+    const shard = (bx, bh, bw, lean, col) => { ctx.fillStyle = col; ctx.beginPath();
+      ctx.moveTo((bx - bw) * u, 0); ctx.lineTo((bx + lean) * u, -bh * u); ctx.lineTo((bx + bw) * u, 0);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.beginPath();
+      ctx.moveTo((bx + lean) * u, -bh * u); ctx.lineTo((bx + bw * 0.3) * u, 0);
+      ctx.lineTo(bx * u, 0); ctx.closePath(); ctx.fill(); };
+    ctx.globalAlpha = 0.26; ctx.fillStyle = '#c77dff'; ctx.beginPath(); ctx.ellipse(2 * u, -48 * u, 46 * u, 58 * u, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+    shard(-18, 74, 15, -8, '#7b2cbf'); shard(4, 112, 19, 4, '#9d4edd'); shard(24, 62, 13, 10, '#c77dff');
+  } else if (type === 'glowshroom') { ctx.fillStyle = '#e0c3fc';
+    ctx.fillRect(-6 * u, -30 * u, 12 * u, 30 * u); ctx.fillRect(12 * u, -18 * u, 8 * u, 18 * u);
+    ctx.globalAlpha = 0.28; ctx.fillStyle = '#00e5ff'; ctx.beginPath(); ctx.arc(0, -34 * u, 38 * u, 0, 7); ctx.fill(); ctx.globalAlpha = 1; ctx.fillStyle = '#48cae4';
+    ctx.beginPath(); ctx.arc(0, -30 * u, 27 * u, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = '#c77dff'; ctx.beginPath(); ctx.arc(16 * u, -18 * u, 16 * u, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.9)';
+    [[-12, -42], [6, -50], [16, -28]].forEach(([a, b]) => {
+      ctx.beginPath(); ctx.arc(a * u, b * u, 3.6 * u, 0, 7); ctx.fill(); });
   }
   ctx.restore();
 }
 function drawKart(r, x, y, w, t, steerVis) {
   // w = kart width px; origin at ground centre under kart
-  const shrink = r.shrinkT > 0 ? 0.55 : 1;
+  const shrink = r.megaT > 0 ? 1.42 : r.shrinkT > 0 ? 0.55 : 1;
   const air = r.airT > 0 ? Math.sin(clamp(r.airT, 0, 1) * Math.PI) * w * 0.34 : 0;
   ctx.save(); ctx.translate(x, y);
+  if (r.megaT > 0) { ctx.strokeStyle = 'rgba(255,214,10,.75)'; ctx.lineWidth = Math.max(2, w * 0.02);
+    ctx.beginPath(); ctx.ellipse(0, -w * 0.52, w * 0.78, w * 0.72, 0, 0, 7); ctx.stroke(); }
   ctx.fillStyle = 'rgba(0,0,0,.34)'; ctx.beginPath();
   ctx.ellipse(0, 2, w * 0.52 * shrink, w * 0.11, 0, 0, 7); ctx.fill();
   ctx.translate(0, -air);
@@ -650,14 +827,35 @@ function drawKart(r, x, y, w, t, steerVis) {
   ctx.moveTo(14 * u, -58 * u); ctx.lineTo(24 * u, -44 * u); ctx.stroke();
   ctx.strokeStyle = '#22222e'; ctx.lineWidth = 5 * u;                       // steering wheel
   ctx.beginPath(); ctx.ellipse(0, -46 * u, 15 * u, 6 * u, 0, 0, 7); ctx.stroke();
-  // head + helmet + ears
+  // head + helmet + species ears
   ctx.fillStyle = fur; ctx.beginPath(); ctx.arc(0, -80 * u, 17 * u, 0, 7); ctx.fill();
-  for (const s of [-1, 1]) { ctx.beginPath();                              // ears
-    ctx.moveTo(s * 8 * u, -93 * u); ctx.lineTo(s * 15 * u, -110 * u); ctx.lineTo(s * 18 * u, -90 * u);
-    ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#ffb6c9'; ctx.beginPath(); ctx.moveTo(s * 11 * u, -94 * u);
-    ctx.lineTo(s * 14.5 * u, -104 * u); ctx.lineTo(s * 16 * u, -92 * u); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = fur; }
+  const sp = r.def.species;
+  for (const s of [-1, 1]) {
+    if (sp === 'Rabbit') { ctx.beginPath();
+      ctx.ellipse(s * 9 * u, -112 * u, 6 * u, 20 * u, s * 0.18, 0, 7); ctx.fill();
+      ctx.fillStyle = '#ffb6c9'; ctx.beginPath();
+      ctx.ellipse(s * 9 * u, -112 * u, 3 * u, 14 * u, s * 0.18, 0, 7); ctx.fill(); ctx.fillStyle = fur; }
+    else if (sp === 'Panda' || sp === 'Bear' || sp === 'Koala' || sp === 'Hippo') {
+      ctx.fillStyle = sp === 'Panda' ? '#212529' : fur; ctx.beginPath();
+      ctx.arc(s * 14 * u, -94 * u, (sp === 'Koala' ? 9 : 7.5) * u, 0, 7); ctx.fill();
+      ctx.fillStyle = '#ffb6c9'; ctx.beginPath(); ctx.arc(s * 14 * u, -94 * u, 3.6 * u, 0, 7); ctx.fill();
+      ctx.fillStyle = fur; }
+    else if (sp === 'Giraffe') { ctx.strokeStyle = fur; ctx.lineWidth = 4 * u; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(s * 8 * u, -94 * u); ctx.lineTo(s * 11 * u, -108 * u); ctx.stroke();
+      ctx.fillStyle = '#9d4edd'; ctx.beginPath(); ctx.arc(s * 11 * u, -110 * u, 4.6 * u, 0, 7); ctx.fill();
+      ctx.fillStyle = fur; }
+    else if (sp === 'Robot') { ctx.strokeStyle = '#6c757d'; ctx.lineWidth = 3.4 * u;
+      ctx.beginPath(); ctx.moveTo(0, -96 * u); ctx.lineTo(0, -112 * u); ctx.stroke();
+      ctx.fillStyle = '#ff2e88';
+      ctx.beginPath(); ctx.arc(0, -115 * u, 4.4 * u, 0, 7); ctx.fill();
+      ctx.fillStyle = fur; break; }
+    else if (sp === 'Penguin' || sp === 'Frog') { /* smooth heads */ }
+    else { ctx.beginPath();                                                // pointy ears
+      ctx.moveTo(s * 8 * u, -93 * u); ctx.lineTo(s * 15 * u, -110 * u); ctx.lineTo(s * 18 * u, -90 * u);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#ffb6c9'; ctx.beginPath(); ctx.moveTo(s * 11 * u, -94 * u);
+      ctx.lineTo(s * 14.5 * u, -104 * u); ctx.lineTo(s * 16 * u, -92 * u); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = fur; } }
   const hg = ctx.createLinearGradient(0, -100 * u, 0, -72 * u);
   hg.addColorStop(0, suit); hg.addColorStop(1, shade(suit, -30));
   ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(0, -82 * u, 18.5 * u, Math.PI * 0.95, Math.PI * 2.05); ctx.fill();
@@ -728,6 +926,27 @@ function render(t) {
     poly(seg.p1.scr.x - seg.p1.scr.w, seg.p1.scr.y, seg.p1.scr.x + seg.p1.scr.w, seg.p1.scr.y,
       seg.p2.scr.x + seg.p2.scr.w, seg.p2.scr.y, seg.p2.scr.x - seg.p2.scr.w, seg.p2.scr.y,
       isStart ? '#f8f9fa' : alt ? track.road : track.road2);
+    // bright edge lines + asphalt/ground speckle texture (deterministic per segment)
+    const segH = seg.p1.scr.y - seg.p2.scr.y;
+    if (!isStart && segH > 3) { const ew1 = Math.max(1, seg.p1.scr.w * 0.016), ew2 = Math.max(1, seg.p2.scr.w * 0.016);
+      for (const side of [-1, 1])
+        poly(seg.p1.scr.x + side * seg.p1.scr.w * 0.965 - ew1, seg.p1.scr.y,
+          seg.p1.scr.x + side * seg.p1.scr.w * 0.965 + ew1, seg.p1.scr.y,
+          seg.p2.scr.x + side * seg.p2.scr.w * 0.965 + ew2, seg.p2.scr.y,
+          seg.p2.scr.x + side * seg.p2.scr.w * 0.965 - ew2, seg.p2.scr.y, 'rgba(255,255,255,.75)'); }
+    if (segH > 12) { const hh = (seg.index * 2654435761) >>> 0;
+      ctx.fillStyle = 'rgba(0,0,0,.16)';
+      for (let k = 0; k < 3; k++) { const fx = ((hh >> (k * 7)) & 127) / 127 - 0.5;
+        const fy = ((hh >> (k * 5 + 3)) & 63) / 63;
+        const yy = seg.p2.scr.y + segH * fy, ww = lerp(seg.p2.scr.w, seg.p1.scr.w, fy);
+        ctx.fillRect(lerp(seg.p2.scr.x, seg.p1.scr.x, fy) + fx * 1.7 * ww, yy,
+          Math.max(1.5, ww * 0.03), Math.max(1, segH * 0.16)); }
+      ctx.fillStyle = 'rgba(255,255,255,.13)';
+      for (let k = 0; k < 2; k++) { const fx = ((hh >> (k * 9 + 2)) & 127) / 127 - 0.5;
+        const fy = ((hh >> (k * 6 + 1)) & 63) / 63;
+        const yy = seg.p2.scr.y + segH * fy, ww = lerp(seg.p2.scr.w, seg.p1.scr.w, fy);
+        ctx.fillRect(lerp(seg.p2.scr.x, seg.p1.scr.x, fy) + fx * 1.8 * ww, yy,
+          Math.max(1.5, ww * 0.035), Math.max(1, segH * 0.14)); } }
     if (isStart) { for (let i = 0; i < 8; i++) if ((i + seg.index) % 2 === 0) {
         const fx1 = seg.p1.scr.x - seg.p1.scr.w + i * seg.p1.scr.w / 4;
         const fx2 = seg.p2.scr.x - seg.p2.scr.w + i * seg.p2.scr.w / 4;
@@ -753,6 +972,22 @@ function render(t) {
   for (let n = drawn.length - 1; n >= 0; n--) {
     const seg = drawn[n];
     const scale = seg.p1.scr.scale;
+    if (seg.index === 4 && seg.p1.scr.w > 30) {          // start/finish gantry arch
+      const gw = seg.p1.scr.w, gx = seg.p1.scr.x, gy = seg.p1.scr.y, gh = gw * 0.92;
+      for (const side of [-1, 1]) { const px = gx + side * gw * 1.18;
+        ctx.fillStyle = '#22222e'; ctx.fillRect(px - gw * 0.045, gy - gh, gw * 0.09, gh);
+        ctx.fillStyle = '#ffd60a'; ctx.fillRect(px - gw * 0.045, gy - gh, gw * 0.09, gh * 0.1);
+        ctx.beginPath(); ctx.arc(px, gy - gh - gw * 0.05, gw * 0.07, 0, 7); ctx.fill(); }
+      const by = gy - gh, bh = gw * 0.21;
+      ctx.fillStyle = '#14213d'; ctx.fillRect(gx - gw * 1.24, by, gw * 2.48, bh);
+      const sq = bh / 2;
+      for (let i = 0; i < Math.floor(gw * 2.48 / sq); i++) for (let j = 0; j < 2; j++)
+        if ((i + j) % 2 === 0) { ctx.fillStyle = '#f8f9fa';
+          ctx.fillRect(gx - gw * 1.24 + i * sq, by + j * sq, sq, sq); }
+      if (gw > 90) { ctx.fillStyle = '#ffd60a'; ctx.strokeStyle = '#14213d'; ctx.lineWidth = bh * 0.14;
+        ctx.font = '900 italic ' + bh * 0.62 + 'px Trebuchet MS'; ctx.textAlign = 'center';
+        ctx.strokeText('TURBO TUMBLE KART', gx, by + bh * 0.72);
+        ctx.fillText('TURBO TUMBLE KART', gx, by + bh * 0.72); } }
     for (const spr of seg.sprites) {
       const sx = seg.p1.scr.x + scale * spr.offset * ROAD_W * W / 2;
       const size = scale * W / 2 * 950 * spr.scale;
@@ -761,12 +996,12 @@ function render(t) {
     if (seg.boxes) for (const b of seg.boxes) if (b.active) {
       const bx = seg.p1.scr.x + scale * b.x * ROAD_W * W / 2;
       const s = scale * W / 2 * 400;
-      if (s > 5) drawItemBox(bx, seg.p1.scr.y - s * 0.55 + Math.sin(t * 4 + seg.index) * s * 0.08, s, t);
+      if (s > 5 && s < 150) drawItemBox(bx, seg.p1.scr.y - s * 0.55 + Math.sin(t * 4 + seg.index) * s * 0.08, s, t);
     }
     if (seg.coins) for (const c of seg.coins) if (c.active) {
       const cxp = seg.p1.scr.x + scale * c.x * ROAD_W * W / 2;
       const s = scale * W / 2 * 230;
-      if (s > 4) { ctx.fillStyle = '#ffd60a'; ctx.strokeStyle = '#e09f00'; ctx.lineWidth = Math.max(1, s * 0.08);
+      if (s > 4 && s < 95) { ctx.fillStyle = '#ffd60a'; ctx.strokeStyle = '#e09f00'; ctx.lineWidth = Math.max(1, s * 0.08);
         ctx.beginPath(); ctx.ellipse(cxp, seg.p1.scr.y - s * 0.5, Math.abs(Math.cos(t * 5 + seg.index)) * s * 0.42 + s * 0.08, s * 0.5, 0, 0, 7);
         ctx.fill(); ctx.stroke();
         ctx.fillStyle = '#b25f00'; ctx.font = '900 ' + Math.max(5, s * 0.62) + 'px Trebuchet MS';
@@ -804,14 +1039,17 @@ function render(t) {
     const scale = seg.p1.scr.scale;
     const px = seg.p1.scr.x + scale * pt.x * ROAD_W * W / 2;
     const s = scale * W / 2 * 300;
-    ctx.globalAlpha = clamp(pt.life, 0, 1); ctx.fillStyle = pt.color;
-    ctx.beginPath(); ctx.arc(px, seg.p1.scr.y - s * pt.h, Math.max(1.5, s * 0.16), 0, 7); ctx.fill();
+    ctx.globalAlpha = clamp(pt.life, 0, 1) * (pt.smoke ? 0.55 : 1); ctx.fillStyle = pt.color;
+    ctx.beginPath(); ctx.arc(px, seg.p1.scr.y - s * pt.h,
+      Math.max(1.5, s * (pt.smoke ? 0.30 : 0.16)), 0, 7); ctx.fill();
     ctx.globalAlpha = 1; }
+  drawAmbient(track, t);
   // player kart, big and centred
   const steerVis = (keys.ArrowLeft || keys.KeyA ? -1 : 0) + (keys.ArrowRight || keys.KeyD ? 1 : 0);
   const bounce = Math.sin(t * 26) * (p.speed / MAX_SPEED) * 3;
-  drawKart(p, W / 2 + steerVis * 14, H - 26 + bounce, 330, t, steerVis);
-  if (p.boostT > 0 || p.rocketT > 0) { ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 3;
+  drawKart(p, W / 2 + steerVis * 14, H - 22 + bounce, 362, t, steerVis);
+  if (p.boostT > 0 || p.rocketT > 0 || p.speed > MAX_SPEED * 1.02) {
+    ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 3;
     for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2 + t * 2;
       const r1 = 300 + (i * 67 % 160), r2 = r1 + 90;
       ctx.beginPath(); ctx.moveTo(W / 2 + Math.cos(a) * r1, H / 2 + Math.sin(a) * r1 * 0.62);
@@ -845,13 +1083,13 @@ let hudTick = 0;
 function updateItemHud() { const p = race && race.player;
   const box = $('hud-item');
   if (!p) return;
-  if (p.itemRollT > 0) { box.classList.add('rolling');
+  if (p.itemRollT > 0) { box.classList.add('rolling'); box.classList.remove('held');
     $('item-icon').textContent = ITEMS[Math.floor(Math.random() * ITEMS.length)].icon;
     $('item-name').textContent = 'ROLLING…'; }
-  else if (p.item) { box.classList.remove('rolling');
+  else if (p.item) { box.classList.remove('rolling'); box.classList.add('held');
     const it = ITEMS.find((i) => i.id === p.item);
     $('item-icon').textContent = it.icon; $('item-name').textContent = it.name + ' · SPACE'; }
-  else { box.classList.remove('rolling'); $('item-icon').textContent = '◇';
+  else { box.classList.remove('rolling'); box.classList.remove('held'); $('item-icon').textContent = '◇';
     $('item-name').textContent = race.mode === 'tt' ? 'NO ITEMS' : 'GET A ? BOX'; } }
 function updateHud(force) {
   if (!race) return;
@@ -862,11 +1100,15 @@ function updateHud(force) {
   if (!force && (++hudTick % 3)) { if (p.itemRollT > 0) updateItemHud(); return; }
   const order = race.mode === 'battle'
     ? [...race.racers].sort((a, b) => (b.balloons - a.balloons) || (b.progress - a.progress))
+    : race.mode === 'coinrush'
+    ? [...race.racers].sort((a, b) => (b.coinScore - a.coinScore) || (b.progress - a.progress))
     : standings();
   const pos = order.indexOf(p) + 1;
   $('hud-pos').innerHTML = pos + '<small>' + ordinal(pos) + ' / ' + race.racers.length + '</small>';
   $('hud-lap').firstChild.textContent = race.mode === 'battle'
     ? '🎈 ' + p.balloons + ' · ' + Math.max(0, race.battleTimer).toFixed(0) + 's'
+    : race.mode === 'coinrush'
+    ? '🪙 ' + p.coinScore + ' · ' + Math.max(0, race.coinTimer).toFixed(0) + 's'
     : race.mode === 'ko' ? '💥 KO in ' + Math.max(0, race.koTimer).toFixed(0) + 's'
     : 'LAP ' + Math.min(p.lap, race.laps) + '/' + race.laps;
   $('hud-time').textContent = fmtTime(race.time) + ' · best ' + fmtTime(p.bestLap);
@@ -876,8 +1118,9 @@ function updateHud(force) {
   $('hud-msg').textContent = race.msgT > 0 ? race.msg : '';
   $('hud-tower').innerHTML = order.map((r, i) =>
     '<div class="' + (r.isPlayer ? 'me' : r.eliminated ? 'out' : '') + '">' + (i + 1) + '. ' +
-    r.def.name + (race.mode === 'battle' ? ' ' + '🎈'.repeat(Math.max(0, r.balloons)) : '') +
-    (r.starT > 0 ? ' ⭐' : '') + (r.shrinkT > 0 ? ' ⚡' : '') + '</div>').join('');
+    r.def.name + (race.mode === 'battle' ? ' ' + '🎈'.repeat(Math.max(0, r.balloons))
+      : race.mode === 'coinrush' ? ' 🪙' + r.coinScore : '') +
+    (r.starT > 0 ? ' ⭐' : '') + (r.megaT > 0 ? ' 👑' : '') + (r.shrinkT > 0 ? ' ⚡' : '') + '</div>').join('');
   if (p.itemRollT > 0) updateItemHud();
   drawMinimap(order);
 }
@@ -910,9 +1153,9 @@ function statBars(el, stats) {
     clamp(v / 12 * 100, 4, 100) + '%"></i></span><span>' + v + '</span></div>').join('');
 }
 function buildMenu() {
-  $('counts').innerHTML = '<b>8</b> tracks × <b>12</b> racers × <b>' + BUILD_COUNT.toLocaleString() +
-    '</b> kart builds (8 bodies × 6 tires × 6 engines × 4 gliders) × <b>4</b> modes × <b>3</b> difficulties = <b>' +
-    SETUP_COUNT.toLocaleString() + ' race setups</b> · 12 items · 3 cups · 24 achievements';
+  $('counts').innerHTML = '<b>10</b> tracks × <b>16</b> racers × <b>' + BUILD_COUNT.toLocaleString() +
+    '</b> kart builds (8 bodies × 6 tires × 6 engines × 4 gliders × 6 liveries) × <b>5</b> modes × <b>3</b> difficulties = <b>' +
+    SETUP_COUNT.toLocaleString() + ' race setups</b> · 16 items · 3 cups · 36 achievements';
   const mc = $('mode-cards'); mc.innerHTML = '';
   for (const m of MODES) cardBtn(mc, m.id, m.icon + ' ' + m.name, m.blurb, 'mode', (id) => { sel.mode = id; });
   const cc = $('cup-cards'); cc.innerHTML = '';
@@ -933,13 +1176,15 @@ function buildMenu() {
   const fill = (el, list) => { el.innerHTML = list.map((x) =>
     '<option value="' + x.id + '">' + x.name + '</option>').join(''); };
   fill($('sel-body'), BODIES); fill($('sel-tires'), TIRES);
-  fill($('sel-engine'), ENGINES); fill($('sel-glider'), GLIDERS);
+  fill($('sel-engine'), ENGINES); fill($('sel-glider'), GLIDERS); fill($('sel-paint'), PAINTS);
   $('sel-body').value = sel.body; $('sel-tires').value = sel.tires;
   $('sel-engine').value = sel.engine; $('sel-glider').value = sel.glider;
+  $('sel-paint').value = sel.paint;
   $('sel-body').onchange = (e) => { sel.body = e.target.value; refreshMenu(); };
   $('sel-tires').onchange = (e) => { sel.tires = e.target.value; refreshMenu(); };
   $('sel-engine').onchange = (e) => { sel.engine = e.target.value; refreshMenu(); };
   $('sel-glider').onchange = (e) => { sel.glider = e.target.value; refreshMenu(); };
+  $('sel-paint').onchange = (e) => { sel.paint = e.target.value; refreshMenu(); };
   refreshMenu();
 }
 function markSel(parentId, id) { for (const b of $(parentId).children)
@@ -955,10 +1200,11 @@ function refreshMenu() {
   const stats = playerBuild();
   statBars($('build-stats'), stats);
   const parts = [BODIES.find((b) => b.id === sel.body), TIRES.find((t) => t.id === sel.tires),
-    ENGINES.find((e) => e.id === sel.engine), GLIDERS.find((g) => g.id === sel.glider)];
+    ENGINES.find((e) => e.id === sel.engine), GLIDERS.find((g) => g.id === sel.glider),
+    PAINTS.find((x) => x.id === sel.paint)];
   $('build-blurb').textContent = parts.map((x) => x.name + ': ' + x.blurb).join(' ');
   const achN = Object.keys(save.ach).length;
-  $('trophyline').textContent = '🏆 ' + achN + '/24 achievements · ' + save.stats.wins +
+  $('trophyline').textContent = '🏆 ' + achN + '/' + ACHIEVEMENTS.length + ' achievements · ' + save.stats.wins +
     ' wins · ' + save.stats.races + ' races · ' + save.stats.coins + ' coins';
   if (screen === 'menu') startAttract(track.id);
 }
@@ -972,7 +1218,7 @@ function startAttract(trackId) {  // menu backdrop: autopilot demo race
   sel.mode = keepMode;
 }
 function openGarage() {
-  $('garage-sub').textContent = Object.keys(save.ach).length + '/24 achievements · ' +
+  $('garage-sub').textContent = Object.keys(save.ach).length + '/' + ACHIEVEMENTS.length + ' achievements · ' +
     save.stats.wins + ' wins · ' + save.stats.podiums + ' podiums · ' + save.stats.drifts +
     ' drift boosts · ' + save.stats.itemHits + ' item hits · best laps: ' +
     TRACKS.map((t) => t.name.split(' ')[0] + ' ' + fmtTime(save.bestLap[t.id] || Infinity)).join(' · ');
@@ -1012,7 +1258,7 @@ addEventListener('keyup', (e) => { keys[e.code] = false; });
 let lastT = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = clamp((now - lastT) / 1000, 0, 0.05); lastT = now;
+  const dt = clamp((now - lastT) / 1000, 0, 0.1); lastT = now;
   const t = now / 1000;
   if (screen === 'menu' && race && race.attract) {
     // autopilot: cruise the demo track behind the menu
@@ -1024,7 +1270,8 @@ function frame(now) {
       if (r.progress - p.progress > SEG_LEN * 130) r.progress = p.progress - SEG_LEN * 20;
       if (p.progress - r.progress > SEG_LEN * 60) r.progress = p.progress + SEG_LEN * 40; }
     race.skyOff += seg.curve * dt * 5; race.hillOff += seg.curve * dt * 18;
-  } else update(dt);
+  } else if (dt > 0.04) { update(dt / 2); update(dt / 2); }   // substep on slow frames
+  else update(dt);
   render(t);
 }
 buildMenu();
@@ -1038,6 +1285,7 @@ window.__kart = { get state() { return { screen, sel: { ...sel },
     race: race ? { mode: race.mode, track: race.track.id, time: race.time, over: race.over,
       pos: race.racers.length ? playerPos() : 0, lap: race.player.lap, laps: race.laps,
       speed: race.player.speed, item: race.player.item, coins: race.player.coins,
+      coinScore: race.player.coinScore, coinTimer: race.coinTimer,
       balloons: race.player.balloons, progress: race.player.progress,
       racers: race.racers.length, hazards: race.hazards.length,
       projectiles: race.projectiles.length } : null,
